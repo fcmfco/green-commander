@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>绿茵指挥家｜扑救机制与禁制映射设计文档</title>
+<style>
+:root{--ink:#1b2a20;--dim:#5f7366;--line:#d8e2d8;--paper:#fbfcf8;--soft:#f1f6f0;
+ --green:#1d5c39;--gold:#a67c22;--red:#a83c32;--amber:#96661a;--code:#12241a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);
+ font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;
+ font-size:14px;line-height:1.75}
+.wrap{max-width:1000px;margin:0 auto;padding:36px 40px 80px}
+header{border-bottom:3px solid var(--green);padding-bottom:20px;margin-bottom:28px}
+h1{font-size:27px;margin:0 0 10px;letter-spacing:.02em;color:var(--green)}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.tag{font-size:12px;padding:3px 11px;border:1px solid var(--line);border-radius:20px;background:var(--soft);color:var(--dim)}
+.tag.on{background:#e5f1e8;border-color:#9dc5a9;color:var(--green)}
+.tag.warn{background:#fbf0dc;border-color:#dfc38a;color:var(--amber)}
+h2{font-size:19px;margin:38px 0 12px;padding-left:12px;border-left:5px solid var(--green);color:var(--green)}
+h3{font-size:15px;margin:22px 0 8px;color:var(--ink)}
+p{margin:8px 0}
+ul,ol{margin:8px 0;padding-left:22px}
+li{margin:4px 0}
+table{width:100%;border-collapse:collapse;margin:12px 0 18px;font-size:13px}
+th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+th{background:#e9f0e9;color:var(--green);font-weight:700;white-space:nowrap}
+tbody tr:nth-child(even){background:var(--soft)}
+td code,p code,li code{background:#e8efe8;color:var(--green);padding:1px 5px;border-radius:3px;font-size:12px;font-family:Consolas,"Courier New",monospace}
+pre{background:var(--code);color:#dcebdc;padding:14px 16px;border-radius:8px;overflow-x:auto;
+ font-size:12.5px;line-height:1.65;font-family:Consolas,"Courier New",monospace}
+pre code{background:none;color:inherit;padding:0}
+.lead{background:#eef5ed;border:1px solid #c8ddc9;border-radius:8px;padding:14px 18px;margin:16px 0}
+.lead b{color:var(--green)}
+.warnbox{background:#fbf1e2;border:1px solid #e3c793;border-radius:8px;padding:12px 18px;margin:14px 0}
+.warnbox b{color:var(--amber)}
+.st{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:4px;white-space:nowrap}
+.st.ok{background:#dff0e2;color:var(--green)}
+.st.no{background:#f7e0dd;color:var(--red)}
+.st.mid{background:#fbeacb;color:var(--amber)}
+.toc{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:14px 20px;columns:2;column-gap:32px}
+.toc a{color:var(--green);text-decoration:none;display:block;padding:2px 0;font-size:13px}
+.toc a:hover{text-decoration:underline}
+.chk{list-style:none;padding-left:0}
+.chk li{padding-left:26px;position:relative}
+.chk li:before{content:"";position:absolute;left:4px;top:9px;width:11px;height:11px;border:1.5px solid var(--green);border-radius:2px}
+footer{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);font-size:12px;color:var(--dim)}
+@media(max-width:720px){.wrap{padding:22px 18px 50px}.toc{columns:1}table{font-size:12px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+ <h1>扑救机制与禁制映射 · 设计文档</h1>
+ <div>项目：绿茵指挥家（单文件 HTML 卡牌游戏）　｜　议题：♦ 门将花色的功能重构与禁制交互规则</div>
+ <div class="meta">
+  <span class="tag">版本 20261230_V2</span>
+  <span class="tag">日期 2026-12-30</span>
+  <span class="tag on">基准版本 绿茵战术配置_横屏版_20261229_V17.html</span>
+  <span class="tag warn">状态：设计提案，未实现</span>
+  <span class="tag">线上版本 V17（20261230_V1 发布包）</span>
+ </div>
+</header>
+
+<div class="toc">
+ <a href="#s0">0 结论摘要</a>
+ <a href="#s1">1 问题与依据</a>
+ <a href="#s2">2 机制定义</a>
+ <a href="#s3">3 六种禁制映射矩阵</a>
+ <a href="#s4">4 计分链路与代码落点</a>
+ <a href="#s5">5 与现有系统的交互</a>
+ <a href="#s6">6 UI 与反馈</a>
+ <a href="#s7">7 平衡风险与验证</a>
+ <a href="#s8">8 验收清单</a>
+ <a href="#s9">9 未决事项</a>
+ <a href="#s10">10 版本同步与迭代约定</a>
+</div>
+
+<h2 id="s0">0 结论摘要</h2>
+<div class="lead">
+<b>把 ♦ 从「第四条进攻线」改成「守门资源」。</b>它的价值是抵消负面与保底，而不是再叠一层正向加成。每场 2 次扑救，出牌含 ♦ 消耗 1 次：有禁制时免疫该禁制的本次出牌，无禁制时转为 <code>+20 点数 × ♦ 张数</code>。次数上限是硬约束，否则六个禁制会被一张 ♦ 全部废掉。
+</div>
+<div class="warnbox">
+<b>前提已变（V2 修订）：</b>V16 / V17 已把 8 种扑克牌型整体替换为 6 套纯花色阵形，♦ 现在是「门将长传」的必需花色、「全攻全守」四花色齐的必需花色，已不再是废花色。本提案 §1.1 的立论强度因此下降：扑救机制从「给 ♦ 一个身份」降级为「给 ♦ 一个守门语义的交互层」。是否仍需落地，取决于后续是否要把 ♦ 从阵形构件进一步做成资源，本轮 V17 未实现。
+</div>
+<ul>
+<li>不改 52 张牌堆构成，不推翻 V17 现有 6 套纯花色阵形判定，不动 V13／V17 已调好的经济数值。</li>
+<li>六禁制中四种可救、两种例外：铁桶阵排除（♦ 自救自）、客场哨救不了（前置校验）。V17 重映射后，可救的具体是雨战、密集赛程、越位陷阱、边路封锁，判定的牌型 key 已换成阵形 key。</li>
+<li>实现集中在 <code>compute()</code> 一处，另需 <code>startLevel()</code> 初始化、<code>restoreRun()</code> 兼容旧存档、<code>calcHTML()</code> 与 <code>render()</code> 展示。</li>
+<li>必然抬升通关率，必须重跑难度模拟并同步上调末三关目标分（V17 定稿 7700 / 9600 / 12000）或下调扑救次数。</li>
+</ul>
+
+<h2 id="s1">1 问题与依据</h2>
+<h3>1.1 当前 ♦ 的定位矛盾</h3>
+<p>现有映射为 <code>♠后场 / ♥中场 / ♣前场 / ♦门将</code>，四种花色各 13 张等权。但真实足球里球沿「后场 → 中场 → 前场」推进，门将是最后一道防线、只有一人，不与三条线并列。结果是 ♦ 在规则上既没有独立身份，又占了 1/4 牌堆。</p>
+<p>目前 ♦ 只通过两类途径产生价值：战术卡 <code>keeper</code> 门神（含 ♦ 时 +6 倍率）、<code>libero</code> 门线自由人（每张 ♦ +40 点数、+3 倍率），以及禁制 <code>iron</code> 铁桶阵（♦ 不计牌面点数）。前者是纯加分，后者是纯削弱，♦ 本身没有常驻的正向理由。</p>
+<p><b>V16 / V17 修订：</b>纯花色阵形体系已让 ♦ 成为结构牌。<code>classify()</code> 只看 <code>sk={S,H,C,D}</code> 花色计数，<code>totalfootball</code>（全攻全守）要求 4 张且四花色各 ≥1，<code>longball</code>（门将长传）要求 ≥4 张、♦≥1、♣≥2、♥=0、♠≥1。♦ 已有常驻的构筑价值，本节「废花色」结论仅适用于 V15 及更早版本。</p>
+
+<h3>1.2 禁制强度区分度不足</h3>
+<p>V7 起第 7–12 关每日随机一种禁制，共 6 种。<code>.workbuddy/sim_difficulty_20261229_V1.js</code> 的 V11 基线显示：穷举最优组各禁制通关率 98.3%–99.4%，近似真人组 77.7%–87.1%，不买卡组才放大到 41.9%–89.1%。说明禁制强度主要被构筑掩盖。若 ♦ 无成本地免疫禁制，这一区分度会进一步归零。V17 换阵形体系后合法组合密度上升，中等组通关率已达 74.0%，禁制区分度问题比 V15 更突出。</p>
+
+<h3>1.3 难度基线（V17 正式对比，300 / 150 / 75 赛季）</h3>
+<table>
+<thead><tr><th>策略</th><th>V16 全轮通关率</th><th>V17 全轮通关率</th><th>说明</th></tr></thead>
+<tbody>
+<tr><td>穷举最优（上界）</td><td>99.3%</td><td>88.7%</td><td>C 中套餐压全攻全守、收紧门将长传、目标分 ×2 后回落</td></tr>
+<tr><td>中等出牌（近似真人）</td><td>96.7%</td><td>74.0%</td><td>V17 中等组资金 120.1、装备卡 5.00</td></tr>
+<tr><td>最优但不买卡</td><td>0%</td><td>0%</td><td>构筑仍是硬门槛</td></tr>
+</tbody>
+</table>
+<p>来源：<code>.workbuddy/sim_difficulty_20261230_V2.js</code>。V17 已按「接受休闲化」定稿，与 V15 的中等组 16.5% 不再同量级；要恢复策略差距需结构改动，而非继续数值微调。</p>
+<p>V17 的 12 关目标分为 600 / 900 / 1300 / 1700 / 2300 / 2900 / 3700 / 4600 / 5800 / 7700 / 9600 / 12000，末三关正是靠禁制和目标分压着。任何新增正向收益都会先抬高这一段。本轮正式对比未输出逐关通关率，此处不复用 V13 的旧数字。</p>
+
+<h2 id="s2">2 机制定义</h2>
+<table>
+<thead><tr><th>项</th><th>定义</th></tr></thead>
+<tbody>
+<tr><td>资源名</td><td>扑救（<code>G.saves</code>），每场初始值 2，不跨关累积、不受每日重置影响</td></tr>
+<tr><td>触发条件</td><td>本次出牌选中 ≥1 张 ♦，且 <code>G.saves &gt; 0</code></td></tr>
+<tr><td>消耗</td><td>自动消耗 1 次，无需玩家额外点击；同一次出牌多张 ♦ 仍只消耗 1 次</td></tr>
+<tr><td>分支 A · 有可救禁制</td><td>本次出牌免疫该禁制效果（只救这一手，不解除整场禁制）</td></tr>
+<tr><td>分支 B · 无可救禁制</td><td>保底 <code>+20 点数 × ♦ 张数</code>，作为 ♦ 在普通关的常驻存在理由</td></tr>
+<tr><td>用尽后</td><td>♦ 退回普通牌，只吃牌面点数、<code>main</code> 主打加成与战术卡效果</td></tr>
+<tr><td>互斥</td><td>A / B 二选一，不叠加；扑救不产生资金、不触发战术卡</td></tr>
+</tbody>
+</table>
+<p>「2 次」是平衡阀门。玩家面临取舍：把 ♦ 留给禁制关最疼的那一手，还是提前换保底点数。次数改为 1 会过于紧张，3 会让禁制近乎失效。</p>
+
+<h2 id="s3">3 六种禁制映射矩阵</h2>
+<table>
+<thead><tr><th>禁制</th><th>当前效果</th><th>扑救</th><th>免疫后的具体行为</th></tr></thead>
+<tbody>
+<tr><td>雨战 <code>rain</code></td><td>全线推进 / 全攻全守的牌型点数减半</td><td><span class="st ok">可救</span></td><td><code>tchips</code> 不减半</td></tr>
+<tr><td>密集赛程 <code>fatigue</code></td><td>A / K / Q / J 不计牌面点数</td><td><span class="st ok">可救</span></td><td>大牌牌面点数恢复</td></tr>
+<tr><td>越位陷阱 <code>offside</code></td><td>门将长传的牌型倍率强制归 1</td><td><span class="st ok">可救</span></td><td><code>c.mult</code> 恢复为门将长传的 ×3</td></tr>
+<tr><td>边路封锁 <code>nogoal</code></td><td>♣ 前场牌不再破门 +30 点数</td><td><span class="st ok">可救</span></td><td><code>goalBonus</code> 恢复 30</td></tr>
+<tr><td>铁桶阵 <code>iron</code></td><td>♦ 门将牌不计牌面点数</td><td><span class="st mid">排除</span></td><td>不进入扑救判定。否则 ♦ 自己救自己，含 ♦ 出牌时该禁制几乎不起作用</td></tr>
+<tr><td>客场哨 <code>max3</code></td><td>每次最多打出 4 张牌</td><td><span class="st no">救不了</span></td><td>限制在 <code>play()</code> 前置校验，不经过 <code>compute()</code>，属硬门槛</td></tr>
+</tbody>
+</table>
+<div class="warnbox">
+<b>两条例外必须在规则弹窗和提示文案里写清楚</b>，否则玩家会误以为 ♦ 万能，进而在客场哨关误判可用阵形。铁桶阵下 ♦ 仍不计牌面点数，但可正常吃 <code>keeper</code> / <code>libero</code> 与保底点数以外的收益。
+</div>
+
+<h2 id="s4">4 计分链路与代码落点</h2>
+<h3>4.1 现有链路（V17）</h3>
+<pre><code>function compute(sel){
+ var t=classify(sel);if(!t)return null;   // classify 只看花色计数
+ var lv=G.lv,b=lv.boss?BOSS[lv.boss]:null;
+ var c={G:G,cs:sel,t:t,chips:0,mult:t.mult,xm:1,gold:0,logs:[]};
+ var tchips=t.chips;
+ if(b&amp;&amp;b.k==='rain'&amp;&amp;(t.key==='buildup'||t.key==='totalfootball'))tchips=Math.round(tchips/2);
+ if(b&amp;&amp;b.k==='offside'&amp;&amp;t.key==='longball')c.mult=1;
+ var faceChips=0,enhChips=0;
+ sel.forEach(function(x){
+  if(!(b&amp;&amp;b.k==='iron'&amp;&amp;x.s==='D')&amp;&amp;!(b&amp;&amp;b.k==='fatigue'&amp;&amp;x.v&gt;=11))faceChips+=chipOf(x);
+  if(x.enh===1){enhChips+=30;c.gold+=3;}
+ });
+ var mainN=sel.filter(function(x){return x.s===lv.main;}).length;
+ var goalBonus=(b&amp;&amp;b.k==='nogoal')?0:(sel.some(function(x){return x.s==='C';})?30:0);
+ c.chips=tchips+faceChips+enhChips+mainN*10+goalBonus;
+ G.jokers.forEach(function(k){if(JM[k])JM[k].f(c);});
+ c.score=Math.round(c.chips*c.mult*c.xm*star);
+}</code></pre>
+<p>V17 与 V15 的结构差异：<code>classify()</code> 不再看点数连续／重复；<code>rain</code> / <code>offside</code> 的判定 key 换成阵形 key；<code>iron</code> / <code>fatigue</code> 合并进 <code>faceChips</code> 的单次遍历。<code>HD</code> 由 8 项变 6 项，<code>HD.longball</code> 为 25 / ×3。</p>
+
+<h3>4.2 扑救判定插入点</h3>
+<p>在 <code>b</code> 取值之后、首个 <code>b.k</code> 判断之前插入，得到 <code>saved</code> 标志；随后 <code>rain</code> / <code>offside</code> / <code>fatigue</code> / <code>nogoal</code> 共 4 处判断改为 <code>(b &amp;&amp; !saved &amp;&amp; b.k==='xxx')</code>，<code>iron</code> 那处保持不动（属排除项）。这样免疫是"本次出牌"级别，不影响 <code>G.lv.boss</code> 本身，也不影响 UI 的禁制展示。</p>
+<pre><code>var SAVABLE={rain:1,fatigue:1,offside:1,nogoal:1};
+var hasD=sel.some(function(x){return x.s==='D';});
+var savable=b && SAVABLE[b.k];
+var saved=!!(hasD && savable && G.saves>0);
+var saveChips=saved?0:(hasD && G.saves>0 ? 20*sel.filter(function(x){return x.s==='D';}).length : 0);
+// 消耗只发生在 play()，不在 compute() 内，避免预览算分时提前扣次数
+c.chips += saveChips;</code></pre>
+
+<h3>4.3 逐文件改动清单</h3>
+<table>
+<thead><tr><th>位置</th><th>改动</th><th>备注</th></tr></thead>
+<tbody>
+<tr><td><code>compute()</code></td><td>插入 <code>SAVABLE</code> / <code>saved</code> / <code>saveChips</code>；4 处可救禁制的 <code>b.k</code> 判断加 <code>!saved</code>，<code>iron</code> 不动</td><td>核心，改动集中</td></tr>
+<tr><td><code>play()</code></td><td>出牌成功后 <code>if(saved)G.saves--</code>；<code>max3</code> 前置校验保持不动</td><td>消耗点唯一，避免预览扣次数</td></tr>
+<tr><td><code>startLevel()</code></td><td><code>G={...}</code> 增加 <code>saves:2</code></td><td>每关重置</td></tr>
+<tr><td><code>restoreRun()</code></td><td>增加 <code>G.saves=(typeof G.saves==='number')?G.saves:2;</code></td><td><b>必须</b>，兼容线上已有 <code>football_loadout_run_v1</code> 存档；现有已对 <code>usedItems</code>/<code>usedBuffs</code>/<code>sel</code> 做过同类兜底</td></tr>
+<tr><td><code>saveRun()</code></td><td>无需改</td><td>G 全量 JSON 持久化，自动带上新字段</td></tr>
+<tr><td><code>calcHTML()</code></td><td>新增一行「门将扑救」展示免疫结果或保底点数</td><td>避免分数变黑盒</td></tr>
+<tr><td><code>render()</code></td><td><code>.zonebuff .buffbody</code> 增加「扑救 N/2」</td><td>本关特殊效果区</td></tr>
+<tr><td><code>intro()</code></td><td>游戏规则弹窗加一条 ♦ 扑救说明与两条例外</td><td>文案口径</td></tr>
+<tr><td><code>BOSS</code> / <code>JK</code> / <code>IT</code> / <code>HD</code> / <code>LEVELS</code></td><td>不改</td><td>阵形、卡池、关卡数据保持 V17；V16/V17 已重映射 <code>rain</code> / <code>offside</code> / 3 张战术卡</td></tr>
+</tbody>
+</table>
+
+<h2 id="s5">5 与现有系统的交互</h2>
+<table>
+<thead><tr><th>对象</th><th>关系</th></tr></thead>
+<tbody>
+<tr><td><code>keeper</code> 门神（r1，含 ♦ +6 倍率）</td><td>不变。从"锦上添花"变成"救火同时还有收益"，性价比上升</td></tr>
+<tr><td><code>libero</code> 门线自由人（r3，每张 ♦ +40 点数 +3 倍率）</td><td>不变。与保底 <code>+20/张</code> 可叠加，但保底只在无禁制时生效，不会双份爆炸</td></tr>
+<tr><td><code>home</code> 主场之利（每个空槽 +6 倍率）</td><td>构筑取舍被撬动：买门将系卡还是留空槽，需要重新评估</td></tr>
+<tr><td><code>iron</code> 铁桶阵</td><td>♦ 牌面点数仍归零，但 <code>keeper</code> / <code>libero</code> 照常生效</td></tr>
+<tr><td>图鉴弹窗 <code>showCardInfo()</code> / 查看战术和指令</td><td>无需改，扑救不是卡牌</td></tr>
+<tr><td>分享成绩图 / <code>showShare()</code></td><td>无需改，不含扑救字段</td></tr>
+<tr><td>难度模拟脚本</td><td><b>需要同步</b>，见 §7.3；V17 起模拟脚本需加载 6 套阵形的 <code>classify()</code>，不能再沿用扑克牌型口径</td></tr>
+</tbody>
+</table>
+
+<h2 id="s6">6 UI 与反馈</h2>
+<ul>
+<li><b>状态显示</b>：本关特殊效果区在「主打 ♠/♥/♣/♦ +10 点数」下方加一行「扑救 2/2」，用完后置灰。</li>
+<li><b>出牌反馈</b>：含 ♦ 且触发扑救时，门将手套图标闪一次，解说字幕显示「门将扑救！免疫本场禁制」或「门将扑救！+N 点数」。</li>
+<li><b>计分明细</b>：<code>calcHTML()</code> 新增「门将扑救」行，与「牌型 · 点数」「球员牌面」「主打 / 破门 / 金边」「配置加成」「牌型倍率」「巨星时刻」并列。</li>
+<li><b>规则弹窗</b>：明确写出可救 4 种、排除铁桶阵、客场哨救不了，以及"每次出牌消耗 1 次、每场 2 次"。</li>
+<li><b>不改</b>：932×430 舞台尺寸、竖屏强旋、分享图、更衣室布局。</li>
+</ul>
+
+<h2 id="s7">7 平衡风险与验证</h2>
+<h3>7.1 预期影响</h3>
+<ul>
+<li>抬升通关率，主要落在第 7–12 关禁制关；V17 中等组已达 74.0%，在此基线上继续叠加正向收益会把上界推回 95% 以上。</li>
+<li>六种禁制的强度区分度可能被压平，尤其 <code>rain</code> / <code>fatigue</code> / <code>offside</code> / <code>nogoal</code> 四种在玩家留 ♦ 时形同虚设。</li>
+<li>♦ 从"废花色"变成有战略价值的资源，手牌取舍与换牌逻辑（<code>swapHand()</code> 只换选中牌）的意义增强。</li>
+</ul>
+<h3>7.2 配套调整选项</h3>
+<table>
+<thead><tr><th>选项</th><th>做法</th><th>评价</th></tr></thead>
+<tbody>
+<tr><td>A（推荐）</td><td>扑救 2 次 + 末三关目标分 7700/9600/12000（V17 定稿值）再上调一档</td><td>保留机制深度，用目标分吸收增量</td></tr>
+<tr><td>B</td><td>扑救降为每场 1 次，目标分不动</td><td>最保守，但 ♦ 价值偏弱</td></tr>
+<tr><td>C</td><td>只做无禁制时的 <code>+20 点数/♦</code>，不做免疫</td><td>零 UI、零字段，但足球感弱，等于放弃本提案核心</td></tr>
+</tbody>
+</table>
+<h3>7.3 验证方法</h3>
+<p>用 <code>.workbuddy/sim_difficulty_20261230_V2.js</code> 跑 300 / 150 / 75 赛季三组策略对比 V16 / V17 基线。该脚本从各版内嵌 JS 正则提取 <code>reward</code> 公式求值，规则函数原样调用，可直接接入新版本。V16 起 <code>classify()</code> 换为纯花色阵形，模拟脚本的 <code>bestSel()</code> 必须按 6 套阵形枚举，不能再用扑克牌型口径。</p>
+<div class="warnbox">
+<b>模拟脚本口径坑点：</b>扑救消耗发生在 <code>play()</code>，而模拟的 <code>bestSel()</code> 只调 <code>compute()</code> 选最优组合，不会扣 <code>G.saves</code>。若不补消耗逻辑，每个出牌都能"免费"免疫，模拟结果会显著高估收益。必须在模拟的出牌循环里同步 <code>if(saved)G.saves--</code>，并在每关开始重置 <code>G.saves=2</code>。
+</div>
+<p>验收门槛（相对 V17 基线 88.7% / 74.0%）：上界组不超过 95%，中等组不超过 85%，六种禁制中等组通关率极差不低于 5 个百分点；否则回到 §7.2 的选项 B 或调整目标分。V1 里的「真人组 12%–22%」是 V13 口径，已作废。</p>
+
+<h2 id="s8">8 验收清单</h2>
+<ul class="chk">
+<li>有禁制关出牌含 ♦ 且扑救 &gt;0：本次免疫，扑救 -1，计分面板出现「门将扑救」行</li>
+<li>无禁制关出牌含 ♦ 且扑救 &gt;0：<code>+20 × ♦ 张数</code>，扑救 -1</li>
+<li>扑救为 0 时含 ♦：不免疫、不加保底点数，退回普通牌</li>
+<li>铁桶阵：♦ 牌面点数仍归零，扑救不消耗（或按 UI 口径明确不触发）</li>
+<li>客场哨：最多 4 张限制仍生效，♦ 无法绕过</li>
+<li>一次出牌多张 ♦ 只消耗 1 次扑救</li>
+<li>刷新页面后扑救次数随 <code>football_loadout_run_v1</code> 存档恢复，不归零、不重复发</li>
+<li>旧存档（无 <code>saves</code> 字段）恢复后按 2 次兜底，不崩溃</li>
+<li>规则弹窗与图鉴文案一致，无「万能扑救」误导</li>
+<li><code>node --check</code> 与 vm 冒烟测试全过（V17 基线 75/75），难度模拟与 V17 正式对比有结论</li>
+</ul>
+
+<h2 id="s9">9 未决事项</h2>
+<ol>
+<li>保底数值 <code>+20/♦</code> 与扑救次数 2 需模拟后定稿，当前为设计取值。</li>
+<li>铁桶阵下含 ♦ 是否消耗扑救：建议不消耗并在提示里说明，避免玩家感觉被坑；如选择消耗，需在 §3 与规则弹窗同步改口径。</li>
+<li>是否在关卡地图或结算弹窗展示「本场扑救使用次数」，取决于 UI 空间，暂不强制。</li>
+<li>V16 / V17 已落地「纯花色阵形体系」（即上一轮讨论的阵形重构方向），本提案的扑救机制未随之实现，两者应分版本落地，避免单次改动过大导致难度失控。当前 V17 定稿为接受休闲化：上界 88.7%、中等组 74.0%。</li>
+</ol>
+
+<h2 id="s10">10 版本同步与迭代约定</h2>
+<p>本设计文档与游戏本体同步维护。<b>每次游戏版本迭代或发布包更新，必须连同本文档一起更新并上传仓库</b>，不允许线上游戏版本与仓库设计文档基准脱节。</p>
+<table>
+<thead><tr><th>项</th><th>约定</th></tr></thead>
+<tbody>
+<tr><td>版本命名</td><td><code>扑救机制与禁制映射_设计文档_YYYYMMDD_Vn.html</code>；同日刷新递增 Vn，换日期从 V1 重开；上一版保留不覆盖</td></tr>
+<tr><td>仓库位置</td><td><code>docs/</code> 目录；只放当前生效版本，历史版本留本地或 <code>_archive/</code></td></tr>
+<tr><td>必须同步的字段</td><td>基准版本、状态标签、线上版本标签、§1 难度基线、§3 六禁制映射矩阵、§4 计分链路代码块与改动清单、§7 平衡选项与验收门槛、§9 未决事项、footer 配套文件</td></tr>
+<tr><td>触发条件</td><td>改 <code>HD</code> / <code>classify()</code> / <code>BOSS</code> / <code>compute()</code> / <code>LEVELS</code> / <code>JK</code> / <code>IT</code>，或产出新发布包、重跑难度模拟</td></tr>
+<tr><td>实现状态变化</td><td>扑救机制一旦落地，状态标签改为「已实现」并补实现版本号；§4 由「改动清单」改为「实现说明」</td></tr>
+</tbody>
+</table>
+<h3>10.1 版本记录</h3>
+<table>
+<thead><tr><th>文档版本</th><th>基准游戏版本</th><th>主要变更</th></tr></thead>
+<tbody>
+<tr><td>20261230_V1</td><td>20261229_V15</td><td>首版。提出每场 2 次扑救、含 ♦ 消耗、4 种可救禁制、<code>+20 点数 × ♦ 张数</code> 保底；8 种扑克牌型口径</td></tr>
+<tr><td>20261230_V2（当前生效）</td><td>20261229_V17 / 线上 <code>green-commander</code></td><td>对齐 V16/V17 纯花色阵形体系：6 套 <code>HD</code>、<code>classify()</code> 只看花色计数；<code>rain</code>→全线推进/全攻全守、<code>offside</code>→门将长传；难度基线换 V16/V17 正式对比；目标分 600…12000；模拟脚本与验收门槛改 V17 口径；说明 ♦ 已非废花色，提案立论降级</td></tr>
+</tbody>
+</table>
+<div class="warnbox"><b>状态提醒：</b>截至 2026-12-30，线上 <code>index.html</code> 为 V17，<b>未实现</b>扑救机制。本文档是设计提案与版本对齐记录，不是线上规则说明；线上实际规则以 <code>index.html</code> 内嵌 JS 为准。</div>
+
+<footer>
+绿茵指挥家 · 扑救机制与禁制映射设计文档 20261230_V2　｜　基准版本 20261229_V17　｜　线上版本 green-commander V17　｜　状态：设计提案，未实现<br>
+配套文件：.workbuddy/sim_difficulty_20261230_V2.js（V16/V17 难度对比）、绿茵战术配置_横屏版_20261229_V17.html（规则基准）、绿茵指挥家_GitHub发布包_20261230_V1.zip（线上发布包）
+</footer>
+</div>
+</body>
+</html>
